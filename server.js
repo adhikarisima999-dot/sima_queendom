@@ -4,7 +4,6 @@ const path = require("path");
 const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 3000;
-// Set OWNER_PIN in your host's Environment Variables (or change "1234" before uploading)
 const OWNER_PIN = process.env.OWNER_PIN || "1234";
 
 const ALLOWED_FILES = {
@@ -49,7 +48,8 @@ const roomState = {
     facing: 1,
     moving: false,
     riding: false,
-    gownIndex: 0
+    gownIndex: 0,
+    photo: null
   },
   knight: {
     online: false,
@@ -84,8 +84,25 @@ function broadcast(payload, except = null) {
   });
 }
 
+// Heartbeat cleans up stale/closed tabs automatically
+const heartbeat = setInterval(() => {
+  wss.clients.forEach((client) => {
+    if (client.isAlive === false) {
+      return client.terminate();
+    }
+    client.isAlive = false;
+    client.ping();
+  });
+}, 10000);
+
+wss.on("close", () => clearInterval(heartbeat));
+
 wss.on("connection", (ws) => {
   ws.role = null;
+  ws.isAlive = true;
+  ws.on("pong", () => {
+    ws.isAlive = true;
+  });
 
   ws.on("message", (raw) => {
     let msg;
@@ -95,7 +112,6 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // 1. Join as Queen (Owner PIN verified on server!) or Knight (1 at a time)
     if (msg.type === "join") {
       if (msg.role === "queen") {
         if (String(msg.pin || "") !== String(OWNER_PIN)) {
@@ -114,11 +130,16 @@ wss.on("connection", (ws) => {
         return;
       }
 
-      // Default: visitor MUST be Knight, max 1 Knight at a time
-      if (knightSocket && knightSocket !== ws && knightSocket.readyState === 1) {
-        sendJson(ws, { type: "knight_busy" });
-        return;
+      // Max 1 visiting Knight at a time
+      if (knightSocket && knightSocket !== ws) {
+        if (knightSocket.readyState === 1 && knightSocket.isAlive !== false) {
+          sendJson(ws, { type: "knight_busy" });
+          return;
+        }
+        try { knightSocket.terminate(); } catch {}
+        knightSocket = null;
       }
+
       ws.role = "knight";
       knightSocket = ws;
       roomState.knight.online = true;
@@ -131,7 +152,6 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // Verify Queen PIN separately from Owner Modal
     if (msg.type === "verify_pin") {
       if (String(msg.pin || "") === String(OWNER_PIN)) {
         sendJson(ws, { type: "pin_ok" });
@@ -143,16 +163,24 @@ wss.on("connection", (ws) => {
 
     if (!ws.role) return;
 
-    // 2. Knight temporary face photo (memory only, never saved or sent as Queen)
+    // Queen portrait live sync (ONLY allowed from authenticated Queen!)
+    if (msg.type === "queen_photo" && ws.role === "queen") {
+      if (typeof msg.dataUrl === "string" && msg.dataUrl.length < 250000) {
+        roomState.queen.photo = msg.dataUrl;
+        broadcast({ type: "queen_photo", dataUrl: msg.dataUrl }, ws);
+      }
+      return;
+    }
+
+    // Knight temporary face photo (memory only, never overwrites Queen)
     if (msg.type === "knight_photo" && ws.role === "knight") {
-      if (typeof msg.dataUrl === "string" && msg.dataUrl.length < 220000) {
+      if (typeof msg.dataUrl === "string" && msg.dataUrl.length < 250000) {
         roomState.knight.photo = msg.dataUrl;
         broadcast({ type: "knight_photo", dataUrl: msg.dataUrl }, ws);
       }
       return;
     }
 
-    // 3. Movement & Horse Riding Sync
     if (msg.type === "move") {
       if (ws.role === "queen") {
         roomState.queen.x = Number(msg.x) || roomState.queen.x;
@@ -181,7 +209,15 @@ wss.on("connection", (ws) => {
       broadcast({
         type: "sync",
         from: ws.role,
-        queen: roomState.queen,
+        queen: {
+          online: roomState.queen.online,
+          x: roomState.queen.x,
+          y: roomState.queen.y,
+          facing: roomState.queen.facing,
+          moving: roomState.queen.moving,
+          riding: roomState.queen.riding,
+          gownIndex: roomState.queen.gownIndex
+        },
         knight: {
           online: roomState.knight.online,
           x: roomState.knight.x,
@@ -195,7 +231,6 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // 4. Shared Flowers, Fruits & Royal Gifts
     if (msg.type === "pick_flower") {
       broadcast({ type: "pick_flower", index: msg.index }, ws);
       return;

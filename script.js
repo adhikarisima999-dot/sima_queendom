@@ -1,5 +1,4 @@
 
-
   // =========================================================
   // 1. CONSTANTS & STORAGE KEYS
   // =========================================================
@@ -555,7 +554,11 @@
 
       if (msg.type === "knight_busy") {
         welcomeModal.classList.remove("hidden");
-        showToast("Another Knight is currently visiting Sima Queendom! Try again soon.");
+        const sub = welcomeModal.querySelector(".modal-subtitle");
+        if (sub) {
+          sub.textContent = "Another Knight tab is currently visiting Sima Queendom. Close the other Knight tab (or wait a few seconds) and click Enter as Knight.";
+        }
+        showToast("Another Knight is currently visiting Sima Queendom!");
         return;
       }
 
@@ -577,6 +580,10 @@
         horse.x = horse.targetX = s.horse.x;
         horse.y = horse.targetY = s.horse.y;
 
+        // If server has Queen's live photo, show it to visiting Knight
+        if (s.queen.photo && state.playerRole === "knight") {
+          loadImageFromDataUrl(s.queen.photo, (img) => { queenFaceImg = img; });
+        }
         if (s.knight.photo && state.playerRole === "queen") {
           loadImageFromDataUrl(s.knight.photo, (img) => { knightFaceImg = img; });
         }
@@ -585,6 +592,9 @@
         }
         if (state.playerRole === "queen") {
           netSend({ type: "queen_gown", index: queenGownIndex });
+          if (queenFaceDataUrl) {
+            netSend({ type: "queen_photo", dataUrl: queenFaceDataUrl });
+          }
         }
         updateHud();
         return;
@@ -613,6 +623,11 @@
       if (msg.type === "queen_online") {
         state.queenOnline = msg.online;
         if (msg.online) showToast("The Queen has entered the garden!");
+        return;
+      }
+
+      if (msg.type === "queen_photo" && state.playerRole === "knight") {
+        loadImageFromDataUrl(msg.dataUrl, (img) => { queenFaceImg = img; });
         return;
       }
 
@@ -696,7 +711,7 @@
     ws.addEventListener("close", () => {
       state.liveConnected = false;
     });
-  }
+  
 
   // =========================================================
   // 7. OWNER ACCESS & ROLE MANAGEMENT (THIS LAPTOP ONLY)
@@ -782,7 +797,6 @@
     syncOwnerVisibility();
     updateHud();
 
-    // Immediately focus camera on the Queen and celebrate!
     state.camera.x = queen.x;
     state.camera.y = queen.y - 55;
     spawnSparkles(queen.x, queen.y - 55, "#ffe082", 16);
@@ -813,7 +827,6 @@
       return;
     }
 
-    // Try live WebSocket server verification first; fall back cleanly if static hosting
     let settled = false;
     submitPinBtn.disabled = true;
     submitPinBtn.textContent = "Checking PIN...";
@@ -930,17 +943,20 @@
     fullMapBtn.classList.toggle("active", state.camera.fullMapView);
   }
 
-  zoomOutBtn.addEventListener("click", () => {
+  zoomOutBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     sound.ensureContext();
     setTargetZoom(state.camera.targetZoom * 0.78);
   });
 
-  zoomInBtn.addEventListener("click", () => {
+  zoomInBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     sound.ensureContext();
     setTargetZoom(state.camera.targetZoom * 1.25);
   });
 
-  fullMapBtn.addEventListener("click", () => {
+  fullMapBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     sound.ensureContext();
     if (state.camera.fullMapView) {
       setTargetZoom(window.innerWidth < 640 ? 0.9 : 1.12);
@@ -1248,7 +1264,8 @@
     return best;
   }
 
-  btnFlowerGarden.addEventListener("click", () => {
+  btnFlowerGarden.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     sound.ensureContext();
     const actor = getActiveActor();
     const searchFrom = actor.x < 1060 ? actor : WORLD.flowerCenter;
@@ -1270,7 +1287,8 @@
     showToast("Walking to the Flower Garden...");
   });
 
-  btnFruitGarden.addEventListener("click", () => {
+  btnFruitGarden.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     sound.ensureContext();
     const actor = getActiveActor();
     const searchFrom = actor.x > 2140 ? actor : WORLD.orchardCenter;
@@ -1292,7 +1310,8 @@
     showToast("Walking to the Fruit Orchard...");
   });
 
-  btnHorseRiding.addEventListener("click", () => {
+  btnHorseRiding.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     sound.ensureContext();
     if (state.playerRole === "queen") {
       if (!queen.riding) {
@@ -1324,11 +1343,13 @@
     }
   });
 
-  btnCollect.addEventListener("click", () => {
+  btnCollect.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     collectOrInteract();
   });
 
-  btnVisitQueen.addEventListener("click", () => {
+  btnVisitQueen.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     sound.ensureContext();
     if (state.playerRole === "queen") {
       setAutoWalk(WORLD.throne.x, WORLD.throne.y, () => {
@@ -1516,14 +1537,16 @@
   // =========================================================
   // 11. MODALS, MUSIC & PHOTO UPLOAD HANDLERS
   // =========================================================
-  musicBtn.addEventListener("click", () => {
+  musicBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     const on = sound.toggleMusic();
     musicBtn.textContent = on ? "🎵 Music: On" : "🎵 Music: Off";
     musicBtn.classList.toggle("active", on);
     musicBtn.setAttribute("aria-pressed", String(on));
   });
 
-  enterKingdomBtn.addEventListener("click", () => {
+  enterKingdomBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     sound.ensureContext();
     state.playerRole = "knight";
     welcomeModal.classList.add("hidden");
@@ -1532,7 +1555,8 @@
     showToast("Welcome, brave Knight! Touch or click anywhere to walk.");
   });
 
-  enterAsQueenBtn.addEventListener("click", () => {
+  enterAsQueenBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     if (!isOwnerUnlocked) return;
     sound.ensureContext();
     state.playerRole = "queen";
@@ -1542,7 +1566,8 @@
     showToast("Welcome back, Queen! Your kingdom awaits.");
   });
 
-  knightPhotoBtn.addEventListener("click", () => {
+  knightPhotoBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     sound.ensureContext();
     knightPhotoInput.click();
   });
@@ -1564,7 +1589,8 @@
     e.target.value = "";
   });
 
-  queenOwnerBtn.addEventListener("click", () => {
+  queenOwnerBtn.addEventListener("click", (e) => {
+    e.currentTarget.blur();
     if (!isOwnerUnlocked) return;
     sound.ensureContext();
     ownerModal.classList.remove("hidden");
@@ -1586,8 +1612,11 @@
         queenFaceImg = img;
       });
       setPreviewElement(ownerQueenPreview, dataUrl, "👑");
+      if (state.playerRole === "queen") {
+        netSend({ type: "queen_photo", dataUrl });
+      }
       spawnSparkles(queen.x, queen.y - 70, "#ffe082", 16);
-      showToast("Your Queen portrait is saved on this laptop!");
+      showToast("Your Queen portrait is saved & synced!");
     });
     e.target.value = "";
   });
@@ -3216,3 +3245,4 @@
   syncOwnerVisibility();
   updateHud();
   requestAnimationFrame(loop);
+}

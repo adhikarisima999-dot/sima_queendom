@@ -4,8 +4,7 @@
   // =========================================================
   const QUEEN_FACE_KEY = "queensGarden_queenFace";
   const QUEEN_GOWN_KEY = "queensGarden_queenGown";
-  const OWNER_PIN_KEY = "queensGarden_ownerPin";
-  const OWNER_UNLOCKED_KEY = "queensGarden_ownerUnlocked";
+  const LOCAL_PIN_KEY = "queensGarden_localOwnerPin";
 
   const WORLD = {
     width: 3200,
@@ -24,60 +23,75 @@
   ];
 
   // =========================================================
-  // 2. DOM REFERENCES
+  // 2. DOM REFERENCES & SAFE HELPERS
   // =========================================================
-  const canvas = document.getElementById("gameCanvas");
+  const $ = (id) => document.getElementById(id);
+  const on = (el, evt, fn, opts) => { if (el) el.addEventListener(evt, fn, opts); };
+  const showModal = (el) => {
+    if (!el) return;
+    el.classList.remove("hidden");
+    el.style.display = "flex";
+  };
+  const hideModal = (el) => {
+    if (!el) return;
+    el.classList.add("hidden");
+    el.style.display = "none";
+  };
+
+  const canvas = $("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  const titleBadge = document.getElementById("titleBadge");
-  const hudFlowers = document.getElementById("hudFlowers");
-  const hudApples = document.getElementById("hudApples");
-  const hudOranges = document.getElementById("hudOranges");
-  const hudPeaches = document.getElementById("hudPeaches");
-  const hudGifts = document.getElementById("hudGifts");
+  const titleBadge = $("titleBadge") || document.querySelector(".title-badge");
+  const hudFlowers = $("hudFlowers");
+  const hudApples = $("hudApples");
+  const hudOranges = $("hudOranges");
+  const hudPeaches = $("hudPeaches");
+  const hudGifts = $("hudGifts");
 
-  const musicBtn = document.getElementById("musicBtn");
-  const knightPhotoBtn = document.getElementById("knightPhotoBtn");
-  const queenOwnerBtn = document.getElementById("queenOwnerBtn");
-  const statusToast = document.getElementById("statusToast");
+  const musicBtn = $("musicBtn");
+  const knightPhotoBtn = $("knightPhotoBtn");
+  const queenOwnerBtn = $("queenOwnerBtn");
+  const statusToast = $("statusToast");
 
-  const zoomOutBtn = document.getElementById("zoomOutBtn");
-  const fullMapBtn = document.getElementById("fullMapBtn");
-  const zoomInBtn = document.getElementById("zoomInBtn");
+  const zoomOutBtn = $("zoomOutBtn");
+  const fullMapBtn = $("fullMapBtn");
+  const zoomInBtn = $("zoomInBtn");
 
-  const btnFlowerGarden = document.getElementById("btnFlowerGarden");
-  const btnFruitGarden = document.getElementById("btnFruitGarden");
-  const btnHorseRiding = document.getElementById("btnHorseRiding");
-  const btnCollect = document.getElementById("btnCollect");
-  const btnVisitQueen = document.getElementById("btnVisitQueen");
+  const btnFlowerGarden = $("btnFlowerGarden");
+  const btnFruitGarden = $("btnFruitGarden");
+  const btnHorseRiding = $("btnHorseRiding");
+  const btnCollect = $("btnCollect");
+  const btnVisitQueen = $("btnVisitQueen");
 
-  const welcomeModal = document.getElementById("welcomeModal");
-  const enterKingdomBtn = document.getElementById("enterKingdomBtn");
-  const enterAsQueenBtn = document.getElementById("enterAsQueenBtn");
-  const welcomeKnightPreview = document.getElementById("welcomeKnightPreview");
+  const welcomeModal = $("welcomeModal");
+  const enterKingdomBtn = $("enterKingdomBtn");
+  const welcomeKnightPreview = $("welcomeKnightPreview");
 
-  const ownerPinModal = document.getElementById("ownerPinModal");
-  const closePinModal = document.getElementById("closePinModal");
-  const pinModalTitle = document.getElementById("pinModalTitle");
-  const pinModalDesc = document.getElementById("pinModalDesc");
-  const ownerPinInput = document.getElementById("ownerPinInput");
-  const pinErrorMsg = document.getElementById("pinErrorMsg");
-  const submitPinBtn = document.getElementById("submitPinBtn");
+  const ownerPinModal = $("ownerPinModal");
+  const closePinModal = $("closePinModal");
+  const pinModalTitle = $("pinModalTitle");
+  const pinModalDesc = $("pinModalDesc");
+  const ownerPinInput = $("ownerPinInput");
+  const pinErrorMsg = $("pinErrorMsg");
+  const submitPinBtn = $("submitPinBtn");
 
-  const ownerModal = document.getElementById("ownerModal");
-  const closeOwnerModal = document.getElementById("closeOwnerModal");
-  const doneOwnerBtn = document.getElementById("doneOwnerBtn");
-  const lockOwnerBtn = document.getElementById("lockOwnerBtn");
-  const playAsQueenBtn = document.getElementById("playAsQueenBtn");
-  const downloadQueenImgBtn = document.getElementById("downloadQueenImgBtn");
-  const ownerQueenPreview = document.getElementById("ownerQueenPreview");
-  const cycleGownBtn = document.getElementById("cycleGownBtn");
+  const ownerModal = $("ownerModal");
+  const closeOwnerModal = $("closeOwnerModal");
+  const doneOwnerBtn = $("doneOwnerBtn");
+  const lockOwnerBtn = $("lockOwnerBtn");
+  const playAsQueenBtn = $("playAsQueenBtn");
+  const downloadQueenImgBtn = $("downloadQueenImgBtn");
+  const ownerQueenPreview = $("ownerQueenPreview");
+  const cycleGownBtn = $("cycleGownBtn");
 
-  const knightPhotoInput = document.getElementById("knightPhotoInput");
-  const queenPhotoInput = document.getElementById("queenPhotoInput");
+  const knightPhotoInput = $("knightPhotoInput");
+  const queenPhotoInput = $("queenPhotoInput");
 
-  const joystickArea = document.getElementById("joystickArea");
-  const joystickKnob = document.getElementById("joystickKnob");
+  const joystickArea = $("joystickArea");
+  const joystickKnob = $("joystickKnob");
+
+  // Clean up any older persistent unlock flag so PIN is ALWAYS required
+  localStorage.removeItem("queensGarden_ownerUnlocked");
 
   // =========================================================
   // 3. WEB AUDIO FANTASY SOUND ENGINE
@@ -249,7 +263,7 @@
   const sound = new SoundEngine();
 
   // =========================================================
-  // 4. QUEEN PORTRAIT & LAPTOP OWNER LOCK
+  // 4. QUEEN PORTRAIT & SESSION-ONLY OWNER LOCK
   // =========================================================
   let queenFaceImg = null;
   let queenFaceDataUrl = null;
@@ -258,7 +272,9 @@
   let queenGownIndex = parseInt(localStorage.getItem(QUEEN_GOWN_KEY) || "0", 10) || 0;
   queenGownIndex = ((queenGownIndex % GOWN_STYLES.length) + GOWN_STYLES.length) % GOWN_STYLES.length;
 
-  let isOwnerUnlocked = localStorage.getItem(OWNER_UNLOCKED_KEY) === "true";
+  // Always starts locked on page load — PIN is required every time!
+  let isOwnerUnlocked = false;
+  let verifiedSessionPin = "";
 
   function loadImageFromDataUrl(dataUrl, callback) {
     const img = new Image();
@@ -292,6 +308,7 @@
   }
 
   function setPreviewElement(el, dataUrl, fallbackSymbol) {
+    if (!el) return;
     el.innerHTML = "";
     if (dataUrl) {
       const img = document.createElement("img");
@@ -545,18 +562,22 @@
       }
 
       if (msg.type === "pin_invalid") {
-        pinErrorMsg.classList.remove("hidden");
         isOwnerUnlocked = false;
-        localStorage.removeItem(OWNER_UNLOCKED_KEY);
+        verifiedSessionPin = "";
+        state.playerRole = "knight";
         syncOwnerVisibility();
+        if (pinErrorMsg) {
+          pinErrorMsg.textContent = "Incorrect PIN. Only the Queen owner can unlock this.";
+          pinErrorMsg.classList.remove("hidden");
+        }
         return;
       }
 
       if (msg.type === "knight_busy") {
-        welcomeModal.classList.remove("hidden");
-        const sub = welcomeModal.querySelector(".modal-subtitle");
+        showModal(welcomeModal);
+        const sub = welcomeModal ? welcomeModal.querySelector(".modal-subtitle") : null;
         if (sub) {
-          sub.textContent = "Another Knight tab is currently visiting Sima Queendom. Close the other Knight tab (or wait a few seconds) and click Enter as Knight.";
+          sub.textContent = "⚠️ Another Knight tab is currently open in Sima Queendom! Close the other Knight tab (or wait a few seconds) and click Enter as Knight.";
         }
         showToast("Another Knight is currently visiting Sima Queendom!");
         return;
@@ -580,7 +601,6 @@
         horse.x = horse.targetX = s.horse.x;
         horse.y = horse.targetY = s.horse.y;
 
-        // If server has Queen's live photo, show it to visiting Knight
         if (s.queen.photo && state.playerRole === "knight") {
           loadImageFromDataUrl(s.queen.photo, (img) => { queenFaceImg = img; });
         }
@@ -711,62 +731,81 @@
     ws.addEventListener("close", () => {
       state.liveConnected = false;
     });
-  
+  }
 
   // =========================================================
-  // 7. OWNER ACCESS & ROLE MANAGEMENT (THIS LAPTOP ONLY)
+  // 7. OWNER ACCESS & ROLE MANAGEMENT (STRICT PIN EVERY TIME)
   // =========================================================
   function syncOwnerVisibility() {
-    queenOwnerBtn.classList.toggle("hidden", !isOwnerUnlocked);
-    enterAsQueenBtn.classList.toggle("hidden", !isOwnerUnlocked);
+    if (queenOwnerBtn) {
+      queenOwnerBtn.classList.toggle("hidden", !isOwnerUnlocked);
+      queenOwnerBtn.style.display = isOwnerUnlocked ? "inline-flex" : "none";
+    }
 
     if (!isOwnerUnlocked && state.playerRole === "queen") {
       state.playerRole = "knight";
     }
 
-    knightPhotoBtn.classList.toggle("hidden", state.playerRole === "queen");
+    if (knightPhotoBtn) {
+      knightPhotoBtn.classList.toggle("hidden", state.playerRole === "queen");
+    }
 
-    const visitLabel = btnVisitQueen.querySelector(".ctrl-label");
-    visitLabel.textContent = state.playerRole === "queen" ? "Royal Throne" : "Visit Queen";
+    if (btnVisitQueen) {
+      const visitLabel = btnVisitQueen.querySelector(".ctrl-label");
+      if (visitLabel) {
+        visitLabel.textContent = state.playerRole === "queen" ? "Royal Throne" : "Visit Queen";
+      }
+    }
 
-    playAsQueenBtn.textContent = state.playerRole === "queen"
-      ? "⚔️ Switch to Knight View"
-      : "👑 Play as Queen";
+    if (playAsQueenBtn) {
+      playAsQueenBtn.textContent = state.playerRole === "queen"
+        ? "⚔️ Switch to Knight View"
+        : "👑 Play as Queen";
+    }
   }
 
   function openOwnerPinPrompt() {
-    const existingPin = localStorage.getItem(OWNER_PIN_KEY);
-    pinErrorMsg.classList.add("hidden");
-    ownerPinInput.value = "";
-    submitPinBtn.disabled = false;
-    if (!existingPin) {
-      pinModalTitle.textContent = "Set Your Queen Owner PIN";
-      pinModalDesc.textContent = "Create a private PIN on this laptop so only you can unlock, edit, and play as the Queen.";
-      submitPinBtn.textContent = "Save PIN & Play as Queen";
-    } else {
-      pinModalTitle.textContent = "Enter Queen Owner PIN";
-      pinModalDesc.textContent = "Enter your private Owner PIN to play as the Queen on this laptop.";
+    if (!ownerPinModal) return;
+    if (pinErrorMsg) pinErrorMsg.classList.add("hidden");
+    if (ownerPinInput) ownerPinInput.value = "";
+    if (submitPinBtn) {
+      submitPinBtn.disabled = false;
       submitPinBtn.textContent = "Unlock & Play as Queen";
     }
-    ownerPinModal.classList.remove("hidden");
-    setTimeout(() => ownerPinInput.focus(), 80);
+
+    if (location.protocol === "file:") {
+      const existingLocalPin = localStorage.getItem(LOCAL_PIN_KEY);
+      if (!existingLocalPin) {
+        if (pinModalTitle) pinModalTitle.textContent = "Set Your Queen Owner PIN";
+        if (pinModalDesc) pinModalDesc.textContent = "Create a private PIN on this laptop to unlock and play as the Queen.";
+      } else {
+        if (pinModalTitle) pinModalTitle.textContent = "Enter Queen Owner PIN";
+        if (pinModalDesc) pinModalDesc.textContent = "Enter your private PIN to unlock and play as the Queen.";
+      }
+    } else {
+      if (pinModalTitle) pinModalTitle.textContent = "Queen Owner Login";
+      if (pinModalDesc) pinModalDesc.textContent = "Enter your private server OWNER_PIN to unlock and play as the Queen.";
+    }
+
+    showModal(ownerPinModal);
+    setTimeout(() => { if (ownerPinInput) ownerPinInput.focus(); }, 80);
   }
 
   const urlParams = new URLSearchParams(window.location.search);
-  if (urlParams.get("owner") === "queen" && !isOwnerUnlocked) {
+  if (urlParams.get("owner") === "queen") {
     setTimeout(openOwnerPinPrompt, 120);
   }
 
   let titleTapCount = 0;
   let titleTapReset = null;
-  titleBadge.addEventListener("click", () => {
+  on(titleBadge, "click", () => {
     titleTapCount++;
     if (titleTapReset) clearTimeout(titleTapReset);
     titleTapReset = setTimeout(() => { titleTapCount = 0; }, 2200);
     if (titleTapCount >= 5) {
       titleTapCount = 0;
       if (isOwnerUnlocked) {
-        ownerModal.classList.remove("hidden");
+        showModal(ownerModal);
       } else {
         openOwnerPinPrompt();
       }
@@ -777,23 +816,22 @@
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "q") {
       e.preventDefault();
       if (isOwnerUnlocked) {
-        ownerModal.classList.remove("hidden");
+        showModal(ownerModal);
       } else {
         openOwnerPinPrompt();
       }
     }
   });
 
-  closePinModal.addEventListener("click", () => ownerPinModal.classList.add("hidden"));
+  on(closePinModal, "click", () => hideModal(ownerPinModal));
 
   function activateQueenCharacter(pin, isLiveServer) {
-    localStorage.setItem(OWNER_PIN_KEY, pin);
-    localStorage.setItem(OWNER_UNLOCKED_KEY, "true");
     isOwnerUnlocked = true;
+    verifiedSessionPin = pin;
     state.playerRole = "queen";
     clearAutoPath();
-    ownerPinModal.classList.add("hidden");
-    welcomeModal.classList.add("hidden");
+    hideModal(ownerPinModal);
+    hideModal(welcomeModal);
     syncOwnerVisibility();
     updateHud();
 
@@ -807,45 +845,50 @@
     showToast("👑 Unlocked! You are now playing as the Queen.");
   }
 
-  function verifyLocalPin(entered) {
-    const savedPin = localStorage.getItem(OWNER_PIN_KEY);
-    if (!savedPin || entered === savedPin) {
-      activateQueenCharacter(entered, false);
-    } else {
-      pinErrorMsg.textContent = "Incorrect PIN. Please try again.";
-      pinErrorMsg.classList.remove("hidden");
-    }
-  }
-
   function handlePinSubmit() {
+    if (!ownerPinInput) return;
     const entered = ownerPinInput.value.trim();
     if (!entered) return;
-    pinErrorMsg.classList.add("hidden");
+    if (pinErrorMsg) pinErrorMsg.classList.add("hidden");
 
+    // Offline local file mode
     if (location.protocol === "file:") {
-      verifyLocalPin(entered);
+      const savedLocal = localStorage.getItem(LOCAL_PIN_KEY);
+      if (!savedLocal) {
+        localStorage.setItem(LOCAL_PIN_KEY, entered);
+        activateQueenCharacter(entered, false);
+      } else if (entered === savedLocal) {
+        activateQueenCharacter(entered, false);
+      } else if (pinErrorMsg) {
+        pinErrorMsg.textContent = "Incorrect PIN. Please try again.";
+        pinErrorMsg.classList.remove("hidden");
+      }
       return;
     }
 
+    // Live server mode: STRICT verification against server OWNER_PIN (no bypass!)
     let settled = false;
-    submitPinBtn.disabled = true;
-    submitPinBtn.textContent = "Checking PIN...";
-
-    const fallbackToLocal = () => {
-      if (settled) return;
-      settled = true;
-      submitPinBtn.disabled = false;
-      submitPinBtn.textContent = "Unlock & Play as Queen";
-      verifyLocalPin(entered);
-    };
+    if (submitPinBtn) {
+      submitPinBtn.disabled = true;
+      submitPinBtn.textContent = "Verifying PIN...";
+    }
 
     try {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const checkWs = new WebSocket(`${proto}//${location.host}`);
       const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
         try { checkWs.close(); } catch {}
-        fallbackToLocal();
-      }, 650);
+        if (submitPinBtn) {
+          submitPinBtn.disabled = false;
+          submitPinBtn.textContent = "Unlock & Play as Queen";
+        }
+        if (pinErrorMsg) {
+          pinErrorMsg.textContent = "Server did not respond in time. Please try again.";
+          pinErrorMsg.classList.remove("hidden");
+        }
+      }, 6000);
 
       checkWs.addEventListener("open", () => {
         checkWs.send(JSON.stringify({ type: "verify_pin", pin: entered }));
@@ -855,56 +898,65 @@
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        submitPinBtn.disabled = false;
-        submitPinBtn.textContent = "Unlock & Play as Queen";
+        if (submitPinBtn) {
+          submitPinBtn.disabled = false;
+          submitPinBtn.textContent = "Unlock & Play as Queen";
+        }
         try { checkWs.close(); } catch {}
 
         const res = JSON.parse(ev.data);
         if (res.type === "pin_ok") {
           activateQueenCharacter(entered, true);
-        } else {
-          pinErrorMsg.textContent = "Incorrect PIN (Server OWNER_PIN default is 1234 unless changed).";
+        } else if (pinErrorMsg) {
+          pinErrorMsg.textContent = "Incorrect PIN. Please enter your server OWNER_PIN.";
           pinErrorMsg.classList.remove("hidden");
         }
       });
 
       checkWs.addEventListener("error", () => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
-        fallbackToLocal();
-      });
-
-      checkWs.addEventListener("close", () => {
-        clearTimeout(timer);
-        fallbackToLocal();
+        if (submitPinBtn) {
+          submitPinBtn.disabled = false;
+          submitPinBtn.textContent = "Unlock & Play as Queen";
+        }
+        if (pinErrorMsg) {
+          pinErrorMsg.textContent = "Could not reach live server to verify PIN.";
+          pinErrorMsg.classList.remove("hidden");
+        }
       });
     } catch {
-      fallbackToLocal();
+      if (submitPinBtn) {
+        submitPinBtn.disabled = false;
+        submitPinBtn.textContent = "Unlock & Play as Queen";
+      }
     }
   }
 
-  submitPinBtn.addEventListener("click", handlePinSubmit);
-  ownerPinInput.addEventListener("keydown", (e) => {
+  on(submitPinBtn, "click", handlePinSubmit);
+  on(ownerPinInput, "keydown", (e) => {
     if (e.key === "Enter") handlePinSubmit();
   });
 
-  lockOwnerBtn.addEventListener("click", () => {
+  on(lockOwnerBtn, "click", () => {
     isOwnerUnlocked = false;
-    localStorage.removeItem(OWNER_UNLOCKED_KEY);
+    verifiedSessionPin = "";
     state.playerRole = "knight";
-    ownerModal.classList.add("hidden");
+    hideModal(ownerModal);
     syncOwnerVisibility();
     connectLiveSocket("knight");
-    showToast("Owner Mode locked. Only Knight mode is visible now.");
+    showToast("Owner Mode locked. PIN will be required to unlock again.");
   });
 
-  playAsQueenBtn.addEventListener("click", () => {
+  on(playAsQueenBtn, "click", () => {
     if (!isOwnerUnlocked) return;
     clearAutoPath();
     state.playerRole = state.playerRole === "queen" ? "knight" : "queen";
     syncOwnerVisibility();
-    ownerModal.classList.add("hidden");
+    hideModal(ownerModal);
     if (state.playerRole === "queen") {
-      connectLiveSocket("queen", localStorage.getItem(OWNER_PIN_KEY) || "");
+      connectLiveSocket("queen", verifiedSessionPin);
       showToast("You are now playing as the Queen!");
     } else {
       connectLiveSocket("knight");
@@ -912,7 +964,7 @@
     }
   });
 
-  downloadQueenImgBtn.addEventListener("click", () => {
+  on(downloadQueenImgBtn, "click", () => {
     if (!queenFaceDataUrl) {
       showToast("Upload your Queen photo first, then download it!");
       return;
@@ -940,22 +992,22 @@
     const maxZ = 1.65;
     state.camera.targetZoom = Math.max(minZ, Math.min(maxZ, nextZoom));
     state.camera.fullMapView = state.camera.targetZoom <= getFitMapZoom() * 1.06;
-    fullMapBtn.classList.toggle("active", state.camera.fullMapView);
+    if (fullMapBtn) fullMapBtn.classList.toggle("active", state.camera.fullMapView);
   }
 
-  zoomOutBtn.addEventListener("click", (e) => {
+  on(zoomOutBtn, "click", (e) => {
     e.currentTarget.blur();
     sound.ensureContext();
     setTargetZoom(state.camera.targetZoom * 0.78);
   });
 
-  zoomInBtn.addEventListener("click", (e) => {
+  on(zoomInBtn, "click", (e) => {
     e.currentTarget.blur();
     sound.ensureContext();
     setTargetZoom(state.camera.targetZoom * 1.25);
   });
 
-  fullMapBtn.addEventListener("click", (e) => {
+  on(fullMapBtn, "click", (e) => {
     e.currentTarget.blur();
     sound.ensureContext();
     if (state.camera.fullMapView) {
@@ -968,6 +1020,7 @@
   });
 
   function showToast(msg) {
+    if (!statusToast) return;
     statusToast.textContent = msg;
     statusToast.classList.remove("hidden");
     if (state.toastTimer) clearTimeout(state.toastTimer);
@@ -977,24 +1030,27 @@
   }
 
   function updateHud() {
-    hudFlowers.textContent = `🌸 ${state.basket.flower}`;
-    hudApples.textContent = `🍎 ${state.basket.apple}`;
-    hudOranges.textContent = `🍊 ${state.basket.orange}`;
-    hudPeaches.textContent = `🍑 ${state.basket.peach}`;
-    hudGifts.textContent = `💖 ${state.queenGifts}`;
+    if (hudFlowers) hudFlowers.textContent = `🌸 ${state.basket.flower}`;
+    if (hudApples) hudApples.textContent = `🍎 ${state.basket.apple}`;
+    if (hudOranges) hudOranges.textContent = `🍊 ${state.basket.orange}`;
+    if (hudPeaches) hudPeaches.textContent = `🍑 ${state.basket.peach}`;
+    if (hudGifts) hudGifts.textContent = `💖 ${state.queenGifts}`;
 
-    const isRider = state.playerRole === "queen" ? queen.riding : knight.riding;
-    btnHorseRiding.classList.toggle("riding-active", isRider);
-    const labelEl = btnHorseRiding.querySelector(".ctrl-label");
-
-    if (state.playerRole === "queen") {
-      labelEl.textContent = queen.riding ? "Dismount" : "Horse Riding";
-    } else if (!knight.riding) {
-      labelEl.textContent = "Horse Riding";
-    } else if (!queen.riding && dist(horse, queen) < 165) {
-      labelEl.textContent = "Ride w/ Queen";
-    } else {
-      labelEl.textContent = "Dismount";
+    if (btnHorseRiding) {
+      const isRider = state.playerRole === "queen" ? queen.riding : knight.riding;
+      btnHorseRiding.classList.toggle("riding-active", isRider);
+      const labelEl = btnHorseRiding.querySelector(".ctrl-label");
+      if (labelEl) {
+        if (state.playerRole === "queen") {
+          labelEl.textContent = queen.riding ? "Dismount" : "Horse Riding";
+        } else if (!knight.riding) {
+          labelEl.textContent = "Horse Riding";
+        } else if (!queen.riding && dist(horse, queen) < 165) {
+          labelEl.textContent = "Ride w/ Queen";
+        } else {
+          labelEl.textContent = "Dismount";
+        }
+      }
     }
   }
 
@@ -1264,7 +1320,7 @@
     return best;
   }
 
-  btnFlowerGarden.addEventListener("click", (e) => {
+  on(btnFlowerGarden, "click", (e) => {
     e.currentTarget.blur();
     sound.ensureContext();
     const actor = getActiveActor();
@@ -1287,7 +1343,7 @@
     showToast("Walking to the Flower Garden...");
   });
 
-  btnFruitGarden.addEventListener("click", (e) => {
+  on(btnFruitGarden, "click", (e) => {
     e.currentTarget.blur();
     sound.ensureContext();
     const actor = getActiveActor();
@@ -1310,7 +1366,7 @@
     showToast("Walking to the Fruit Orchard...");
   });
 
-  btnHorseRiding.addEventListener("click", (e) => {
+  on(btnHorseRiding, "click", (e) => {
     e.currentTarget.blur();
     sound.ensureContext();
     if (state.playerRole === "queen") {
@@ -1343,12 +1399,12 @@
     }
   });
 
-  btnCollect.addEventListener("click", (e) => {
+  on(btnCollect, "click", (e) => {
     e.currentTarget.blur();
     collectOrInteract();
   });
 
-  btnVisitQueen.addEventListener("click", (e) => {
+  on(btnVisitQueen, "click", (e) => {
     e.currentTarget.blur();
     sound.ensureContext();
     if (state.playerRole === "queen") {
@@ -1408,7 +1464,7 @@
     state.keys[e.key.toLowerCase()] = false;
   });
 
-  canvas.addEventListener("wheel", (e) => {
+  on(canvas, "wheel", (e) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
     setTargetZoom(state.camera.targetZoom * factor);
@@ -1446,7 +1502,7 @@
     setAutoWalk(clampedX, clampedY);
   }
 
-  canvas.addEventListener("pointerdown", (e) => {
+  on(canvas, "pointerdown", (e) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     sound.ensureContext();
     canvas.setPointerCapture(e.pointerId);
@@ -1462,7 +1518,7 @@
     }
   });
 
-  canvas.addEventListener("pointermove", (e) => {
+  on(canvas, "pointermove", (e) => {
     if (!activeCanvasPointers.has(e.pointerId)) return;
     activeCanvasPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -1484,11 +1540,12 @@
     }
   }
 
-  canvas.addEventListener("pointerup", releaseCanvasPointer);
-  canvas.addEventListener("pointercancel", releaseCanvasPointer);
+  on(canvas, "pointerup", releaseCanvasPointer);
+  on(canvas, "pointercancel", releaseCanvasPointer);
 
   let joyPointerId = null;
   function updateJoystick(clientX, clientY) {
+    if (!joystickArea || !joystickKnob) return;
     const rect = joystickArea.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
@@ -1509,7 +1566,7 @@
     }
   }
 
-  joystickArea.addEventListener("pointerdown", (e) => {
+  on(joystickArea, "pointerdown", (e) => {
     e.stopPropagation();
     sound.ensureContext();
     joyPointerId = e.pointerId;
@@ -1517,7 +1574,7 @@
     updateJoystick(e.clientX, e.clientY);
   });
 
-  joystickArea.addEventListener("pointermove", (e) => {
+  on(joystickArea, "pointermove", (e) => {
     if (e.pointerId !== joyPointerId) return;
     updateJoystick(e.clientX, e.clientY);
   });
@@ -1528,51 +1585,40 @@
     state.joystick.active = false;
     state.joystick.dx = 0;
     state.joystick.dy = 0;
-    joystickKnob.style.transform = "translate(0px, 0px)";
+    if (joystickKnob) joystickKnob.style.transform = "translate(0px, 0px)";
   }
 
-  joystickArea.addEventListener("pointerup", resetJoystick);
-  joystickArea.addEventListener("pointercancel", resetJoystick);
+  on(joystickArea, "pointerup", resetJoystick);
+  on(joystickArea, "pointercancel", resetJoystick);
 
   // =========================================================
   // 11. MODALS, MUSIC & PHOTO UPLOAD HANDLERS
   // =========================================================
-  musicBtn.addEventListener("click", (e) => {
+  on(musicBtn, "click", (e) => {
     e.currentTarget.blur();
-    const on = sound.toggleMusic();
-    musicBtn.textContent = on ? "🎵 Music: On" : "🎵 Music: Off";
-    musicBtn.classList.toggle("active", on);
-    musicBtn.setAttribute("aria-pressed", String(on));
+    const onState = sound.toggleMusic();
+    musicBtn.textContent = onState ? "🎵 Music: On" : "🎵 Music: Off";
+    musicBtn.classList.toggle("active", onState);
+    musicBtn.setAttribute("aria-pressed", String(onState));
   });
 
-  enterKingdomBtn.addEventListener("click", (e) => {
+  on(enterKingdomBtn, "click", (e) => {
     e.currentTarget.blur();
     sound.ensureContext();
     state.playerRole = "knight";
-    welcomeModal.classList.add("hidden");
+    hideModal(welcomeModal);
     syncOwnerVisibility();
     connectLiveSocket("knight");
     showToast("Welcome, brave Knight! Touch or click anywhere to walk.");
   });
 
-  enterAsQueenBtn.addEventListener("click", (e) => {
-    e.currentTarget.blur();
-    if (!isOwnerUnlocked) return;
-    sound.ensureContext();
-    state.playerRole = "queen";
-    welcomeModal.classList.add("hidden");
-    syncOwnerVisibility();
-    connectLiveSocket("queen", localStorage.getItem(OWNER_PIN_KEY) || "");
-    showToast("Welcome back, Queen! Your kingdom awaits.");
-  });
-
-  knightPhotoBtn.addEventListener("click", (e) => {
+  on(knightPhotoBtn, "click", (e) => {
     e.currentTarget.blur();
     sound.ensureContext();
-    knightPhotoInput.click();
+    if (knightPhotoInput) knightPhotoInput.click();
   });
 
-  knightPhotoInput.addEventListener("change", (e) => {
+  on(knightPhotoInput, "change", (e) => {
     const file = e.target.files[0];
     if (!file) return;
     processUploadedPortrait(file, (dataUrl) => {
@@ -1589,17 +1635,17 @@
     e.target.value = "";
   });
 
-  queenOwnerBtn.addEventListener("click", (e) => {
+  on(queenOwnerBtn, "click", (e) => {
     e.currentTarget.blur();
     if (!isOwnerUnlocked) return;
     sound.ensureContext();
-    ownerModal.classList.remove("hidden");
+    showModal(ownerModal);
   });
 
-  closeOwnerModal.addEventListener("click", () => ownerModal.classList.add("hidden"));
-  doneOwnerBtn.addEventListener("click", () => ownerModal.classList.add("hidden"));
+  on(closeOwnerModal, "click", () => hideModal(ownerModal));
+  on(doneOwnerBtn, "click", () => hideModal(ownerModal));
 
-  queenPhotoInput.addEventListener("change", (e) => {
+  on(queenPhotoInput, "change", (e) => {
     if (!isOwnerUnlocked) return;
     const file = e.target.files[0];
     if (!file) return;
@@ -1621,7 +1667,7 @@
     e.target.value = "";
   });
 
-  cycleGownBtn.addEventListener("click", () => {
+  on(cycleGownBtn, "click", () => {
     if (!isOwnerUnlocked) return;
     queenGownIndex = (queenGownIndex + 1) % GOWN_STYLES.length;
     localStorage.setItem(QUEEN_GOWN_KEY, String(queenGownIndex));
@@ -3245,4 +3291,3 @@
   syncOwnerVisibility();
   updateHud();
   requestAnimationFrame(loop);
-}

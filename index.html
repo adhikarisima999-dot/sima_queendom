@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Queen's Garden 👑</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="gameContainer">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top Kingdom HUD -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <div id="titleBadge" class="title-badge" title="The Queen's Garden">
+          <span class="crown-icon">👑</span>
+          <span class="game-title">The Queen's Garden</span>
+        </div>
+
+        <div class="basket-pill" title="Royal Basket">
+          <span class="basket-item" id="hudFlowers">🌸 0</span>
+          <span class="basket-item" id="hudApples">🍎 0</span>
+          <span class="basket-item" id="hudOranges">🍊 0</span>
+          <span class="basket-item" id="hudPeaches">🍑 0</span>
+          <span class="basket-divider"></span>
+          <span class="basket-item gift-count" id="hudGifts" title="Gifts Given to the Queen">💖 0</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="musicBtn" class="hud-btn" type="button" aria-pressed="false">
+          🎵 Music: Off
+        </button>
+        <button id="knightPhotoBtn" class="hud-btn knight-btn" type="button">
+          🛡️ Knight Photo
+        </button>
+        <!-- Hidden from visitors; only visible when Owner Mode is unlocked on this laptop -->
+        <button id="queenOwnerBtn" class="hud-btn owner-btn hidden" type="button">
+          👑 Queen (Owner)
+        </button>
+      </div>
+    </header>
+
+    <!-- Zoom In / Out / Full Map Bar -->
+    <div class="zoom-controls" aria-label="Map Zoom Controls">
+      <button id="zoomOutBtn" class="zoom-btn" type="button" title="Zoom Out">🔍 −</button>
+      <button id="fullMapBtn" class="zoom-btn map-btn" type="button" title="View Full Kingdom Map">🗺️ Full Map</button>
+      <button id="zoomInBtn" class="zoom-btn" type="button" title="Zoom In">🔍 +</button>
+    </div>
+
+    <!-- Contextual Status Pill -->
+    <div id="statusToast" class="status-toast hidden" aria-live="polite"></div>
+
+    <!-- Mobile / Touch Virtual Joystick -->
+    <div id="joystickArea" class="joystick-area" aria-hidden="true">
+      <div id="joystickBase" class="joystick-base">
+        <div id="joystickKnob" class="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- Desktop Hint -->
+    <div class="controls-hint">
+      Click or Drag Cursor to Walk • Scroll to Zoom • Space: Collect/Give
+    </div>
+
+    <!-- Visitor / Kingdom Control Panel -->
+    <nav class="control-panel" aria-label="Kingdom Controls">
+      <button id="btnFlowerGarden" class="ctrl-btn" type="button">
+        <span class="ctrl-emoji">🌸</span>
+        <span class="ctrl-label">Flower Garden</span>
+      </button>
+      <button id="btnFruitGarden" class="ctrl-btn" type="button">
+        <span class="ctrl-emoji">🍎</span>
+        <span class="ctrl-label">Fruit Garden</span>
+      </button>
+      <button id="btnHorseRiding" class="ctrl-btn" type="button">
+        <span class="ctrl-emoji">🐎</span>
+        <span class="ctrl-label">Horse Riding</span>
+      </button>
+      <button id="btnCollect" class="ctrl-btn action-highlight" type="button">
+        <span class="ctrl-emoji">🧺</span>
+        <span class="ctrl-label">Collect Items</span>
+      </button>
+      <button id="btnVisitQueen" class="ctrl-btn" type="button">
+        <span class="ctrl-emoji">👑</span>
+        <span class="ctrl-label">Visit Queen</span>
+      </button>
+    </nav>
+
+    <!-- Welcome Overlay -->
+    <div id="welcomeModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-crown">👑</div>
+        <h1>Welcome to The Queen's Garden</h1>
+        <p class="modal-subtitle">
+          A cozy fairytale kingdom ruled by one true Queen. Join as a visiting Knight to explore the gardens, pick flowers &amp; fruits, go royal horse riding, and bring gifts to the throne.
+        </p>
+
+        <div id="knightSetupSection" class="modal-section">
+          <div class="knight-preview-ring" id="welcomeKnightPreview">
+            <span class="preview-placeholder">🛡️</span>
+          </div>
+          <label class="upload-pill" for="knightPhotoInput">
+            📷 Upload Knight Face (Optional &amp; Temporary)
+          </label>
+          <p class="modal-note">
+            Your knight photo is temporary for this visit only and never changes the Queen.
+          </p>
+        </div>
+
+        <div class="welcome-buttons">
+          <!-- Only shown on the Owner's unlocked laptop -->
+          <button id="enterAsQueenBtn" class="primary-btn queen-enter-btn hidden" type="button">
+            👑 Enter as the Queen (Owner)
+          </button>
+          <button id="enterKingdomBtn" class="primary-btn" type="button">
+            ⚔️ Enter as Knight
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Owner PIN Verification / Setup Modal -->
+    <div id="ownerPinModal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <button id="closePinModal" class="modal-close" type="button" aria-label="Close">✕</button>
+        <div class="modal-crown">🔐</div>
+        <h2 id="pinModalTitle">Queen Owner Access</h2>
+        <p id="pinModalDesc" class="modal-subtitle">
+          Create a private PIN on this laptop so only you can manage and play as the Queen.
+        </p>
+        <input id="ownerPinInput" class="pin-input" type="password" inputmode="numeric" maxlength="12" placeholder="Enter PIN..." />
+        <p id="pinErrorMsg" class="pin-error hidden">Incorrect PIN. Only the Queen owner can unlock this.</p>
+        <button id="submitPinBtn" class="primary-btn" type="button">Unlock Queen Controls</button>
+      </div>
+    </div>
+
+    <!-- Owner-Only Modal for the Queen's Permanent Face Photo & Sharing -->
+    <div id="ownerModal" class="modal-backdrop hidden">
+      <div class="modal-card owner-card">
+        <button id="closeOwnerModal" class="modal-close" type="button" aria-label="Close">✕</button>
+        <div class="modal-crown">👑</div>
+        <h2>The Queen's Royal Settings (Owner Only)</h2>
+        <p class="modal-subtitle">
+          Your photo is saved privately on this laptop. Visitors on other laptops can only play as Knights and cannot edit you.
+        </p>
+
+        <div class="modal-section">
+          <div class="queen-preview-ring" id="ownerQueenPreview">
+            <span class="preview-placeholder">👑</span>
+          </div>
+          <div class="owner-actions">
+            <label class="upload-pill queen-upload" for="queenPhotoInput">
+              📷 Upload Queen's Photo
+            </label>
+            <button id="cycleGownBtn" class="secondary-btn" type="button">
+              👗 Change Royal Gown
+            </button>
+          </div>
+          <div class="owner-actions">
+            <button id="playAsQueenBtn" class="secondary-btn queen-role-btn" type="button">
+              👑 Play as Queen
+            </button>
+            <button id="downloadQueenImgBtn" class="secondary-btn" type="button" title="Save queen-face.jpg to place alongside index.html when sharing">
+              💾 Download queen-face.jpg
+            </button>
+          </div>
+          <p class="modal-note">
+            Tip: Put downloaded <strong>queen-face.jpeg</strong> in your game folder so friends see your Queen face when you share the link!
+          </p>
+        </div>
+
+        <div class="owner-footer-btns">
+          <button id="lockOwnerBtn" class="secondary-btn lock-btn" type="button">
+            🔒 Lock Owner Mode
+          </button>
+          <button id="doneOwnerBtn" class="primary-btn" type="button">
+            Return to Garden
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hidden File Inputs -->
+    <input id="knightPhotoInput" type="file" accept="image/*" hidden />
+    <input id="queenPhotoInput" type="file" accept="image/*" hidden />
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

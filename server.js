@@ -4,7 +4,7 @@ const path = require("path");
 const { WebSocketServer } = require("ws");
 
 const PORT = process.env.PORT || 3000;
-const OWNER_PIN = process.env.OWNER_PIN || "1234";
+const OWNER_PASSWORD = (process.env.OWNER_PASSWORD || process.env.OWNER_PIN || "1234").trim();
 
 const ALLOWED_FILES = {
   "/": { file: "index.html", type: "text/html; charset=utf-8" },
@@ -16,6 +16,28 @@ const ALLOWED_FILES = {
 
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || "/").split("?")[0];
+
+  // Fast, reliable HTTP endpoint for Queen password login
+  if (req.method === "POST" && urlPath === "/api/verify-pin") {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 2048) req.destroy();
+    });
+    req.on("end", () => {
+      try {
+        const data = JSON.parse(body || "{}");
+        const ok = String(data.pin || "").trim() === OWNER_PASSWORD;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok }));
+      } catch {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false }));
+      }
+    });
+    return;
+  }
+
   const entry = ALLOWED_FILES[urlPath];
   if (!entry) {
     res.writeHead(404);
@@ -43,26 +65,30 @@ let knightSocket = null;
 const roomState = {
   queen: {
     online: false,
-    x: 1600,
-    y: 855,
+    x: 2400,
+    y: 860,
     facing: 1,
     moving: false,
     riding: false,
+    speaking: false,
+    onPicnicMat: false,
     gownIndex: 0,
     photo: null
   },
   knight: {
     online: false,
-    x: 1600,
-    y: 1410,
+    x: 2400,
+    y: 1480,
     facing: 1,
     moving: false,
     riding: false,
+    speaking: false,
+    playingGuitar: false,
     photo: null
   },
   horse: {
-    x: 1120,
-    y: 1900,
+    x: 1000,
+    y: 2380,
     facing: 1,
     moving: false
   },
@@ -84,7 +110,6 @@ function broadcast(payload, except = null) {
   });
 }
 
-// Heartbeat cleans up stale/closed tabs automatically
 const heartbeat = setInterval(() => {
   wss.clients.forEach((client) => {
     if (client.isAlive === false) {
@@ -100,11 +125,14 @@ wss.on("close", () => clearInterval(heartbeat));
 wss.on("connection", (ws) => {
   ws.role = null;
   ws.isAlive = true;
+  ws.lastActive = Date.now();
+
   ws.on("pong", () => {
     ws.isAlive = true;
   });
 
   ws.on("message", (raw) => {
+    ws.lastActive = Date.now();
     let msg;
     try {
       msg = JSON.parse(raw.toString());
@@ -114,7 +142,7 @@ wss.on("connection", (ws) => {
 
     if (msg.type === "join") {
       if (msg.role === "queen") {
-        if (String(msg.pin || "") !== String(OWNER_PIN)) {
+        if (String(msg.pin || "").trim() !== OWNER_PASSWORD) {
           sendJson(ws, { type: "pin_invalid" });
           return;
         }
@@ -130,9 +158,9 @@ wss.on("connection", (ws) => {
         return;
       }
 
-      // Max 1 visiting Knight at a time
       if (knightSocket && knightSocket !== ws) {
-        if (knightSocket.readyState === 1 && knightSocket.isAlive !== false) {
+        const idleMs = Date.now() - (knightSocket.lastActive || 0);
+        if (knightSocket.readyState === 1 && knightSocket.isAlive !== false && idleMs < 45000) {
           sendJson(ws, { type: "knight_busy" });
           return;
         }
@@ -143,9 +171,11 @@ wss.on("connection", (ws) => {
       ws.role = "knight";
       knightSocket = ws;
       roomState.knight.online = true;
-      roomState.knight.x = 1600;
-      roomState.knight.y = 1410;
+      roomState.knight.x = 2400;
+      roomState.knight.y = 1480;
       roomState.knight.riding = false;
+      roomState.knight.speaking = false;
+      roomState.knight.playingGuitar = false;
       roomState.knight.photo = null;
       sendJson(ws, { type: "joined", role: "knight", state: roomState });
       broadcast({ type: "knight_joined", knight: roomState.knight }, ws);
@@ -153,7 +183,7 @@ wss.on("connection", (ws) => {
     }
 
     if (msg.type === "verify_pin") {
-      if (String(msg.pin || "") === String(OWNER_PIN)) {
+      if (String(msg.pin || "").trim() === OWNER_PASSWORD) {
         sendJson(ws, { type: "pin_ok" });
       } else {
         sendJson(ws, { type: "pin_invalid" });
@@ -163,7 +193,6 @@ wss.on("connection", (ws) => {
 
     if (!ws.role) return;
 
-    // Queen portrait live sync (ONLY allowed from authenticated Queen!)
     if (msg.type === "queen_photo" && ws.role === "queen") {
       if (typeof msg.dataUrl === "string" && msg.dataUrl.length < 250000) {
         roomState.queen.photo = msg.dataUrl;
@@ -172,12 +201,38 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // Knight temporary face photo (memory only, never overwrites Queen)
     if (msg.type === "knight_photo" && ws.role === "knight") {
       if (typeof msg.dataUrl === "string" && msg.dataUrl.length < 250000) {
         roomState.knight.photo = msg.dataUrl;
         broadcast({ type: "knight_photo", dataUrl: msg.dataUrl }, ws);
       }
+      return;
+    }
+
+    if (msg.type === "speaking") {
+      if (ws.role === "queen") roomState.queen.speaking = Boolean(msg.active);
+      if (ws.role === "knight") roomState.knight.speaking = Boolean(msg.active);
+      broadcast({ type: "speaking", role: ws.role, active: Boolean(msg.active) }, ws);
+      return;
+    }
+
+    if (msg.type === "picnic_invite" && ws.role === "knight") {
+      broadcast({ type: "picnic_invite" }, ws);
+      return;
+    }
+
+    if (msg.type === "picnic_state") {
+      if (typeof msg.playingGuitar === "boolean" && ws.role === "knight") {
+        roomState.knight.playingGuitar = msg.playingGuitar;
+      }
+      if (typeof msg.queenOnMat === "boolean" && ws.role === "queen") {
+        roomState.queen.onPicnicMat = msg.queenOnMat;
+      }
+      broadcast({
+        type: "picnic_state",
+        playingGuitar: roomState.knight.playingGuitar,
+        queenOnMat: roomState.queen.onPicnicMat
+      }, ws);
       return;
     }
 
@@ -216,6 +271,8 @@ wss.on("connection", (ws) => {
           facing: roomState.queen.facing,
           moving: roomState.queen.moving,
           riding: roomState.queen.riding,
+          speaking: roomState.queen.speaking,
+          onPicnicMat: roomState.queen.onPicnicMat,
           gownIndex: roomState.queen.gownIndex
         },
         knight: {
@@ -224,9 +281,41 @@ wss.on("connection", (ws) => {
           y: roomState.knight.y,
           facing: roomState.knight.facing,
           moving: roomState.knight.moving,
-          riding: roomState.knight.riding
+          riding: roomState.knight.riding,
+          speaking: roomState.knight.speaking,
+          playingGuitar: roomState.knight.playingGuitar
         },
         horse: roomState.horse
+      }, ws);
+      return;
+    }
+
+    if (msg.type === "chat") {
+      const text = String(msg.text || "").trim().slice(0, 200);
+      if (text) {
+        broadcast({ type: "chat", sender: ws.role, text });
+      }
+      return;
+    }
+
+    if (msg.type === "voice_note") {
+      if (typeof msg.audioDataUrl === "string" && msg.audioDataUrl.startsWith("data:audio/") && msg.audioDataUrl.length < 360000) {
+        broadcast({ type: "voice_note", sender: ws.role, audioDataUrl: msg.audioDataUrl });
+      }
+      return;
+    }
+
+    if (msg.type === "rtc_signal" && msg.signal) {
+      broadcast({ type: "rtc_signal", from: ws.role, signal: msg.signal }, ws);
+      return;
+    }
+
+    if (msg.type === "emote_action") {
+      broadcast({
+        type: "emote_action",
+        role: ws.role,
+        kind: String(msg.kind || ""),
+        color: String(msg.color || "#ff9ec8")
       }, ws);
       return;
     }
@@ -259,6 +348,8 @@ wss.on("connection", (ws) => {
       queenSocket = null;
       roomState.queen.online = false;
       roomState.queen.moving = false;
+      roomState.queen.speaking = false;
+      roomState.queen.onPicnicMat = false;
       broadcast({ type: "queen_online", online: false });
     }
     if (ws === knightSocket) {
@@ -266,11 +357,13 @@ wss.on("connection", (ws) => {
       roomState.knight.online = false;
       roomState.knight.moving = false;
       roomState.knight.riding = false;
+      roomState.knight.speaking = false;
+      roomState.knight.playingGuitar = false;
       roomState.knight.photo = null;
       if (roomState.queen.riding && !roomState.queen.online) {
         roomState.queen.riding = false;
-        roomState.queen.x = 1600;
-        roomState.queen.y = 855;
+        roomState.queen.x = 2400;
+        roomState.queen.y = 860;
       }
       broadcast({ type: "knight_left" });
     }
